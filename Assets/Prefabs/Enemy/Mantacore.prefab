@@ -220,6 +220,7 @@ GameObject:
   - component: {fileID: 2149376859387446623}
   - component: {fileID: 8695917712821766601}
   - component: {fileID: 5605320226839226407}
+  - component: {fileID: 5315011716338947137}
   m_Layer: 0
   m_Name: Mantacore
   m_TagString: Untagged
@@ -292,10 +293,10 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 632217233
-  m_SortingLayer: 7
+  m_SortingLayer: 14
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: 2f327098527dfc043a5f648d75d86437, type: 3}
+  m_Sprite: {fileID: 21300000, guid: ec12ddc22712c8e408c947c52a183ce6, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -405,7 +406,7 @@ BoxCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0}
-    oldSize: {x: 3.4133334, y: 3.4133334}
+    oldSize: {x: 5, y: 5}
     newSize: {x: 5.12, y: 5.12}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -451,6 +452,8 @@ MonoBehaviour:
     m_Bits: 64
   isometricYScale: 0.5
   wallSkin: 0.02
+  phaseThroughPlayer: 1
+  separationSpeed: 6
   visual: {fileID: 4516260258099715100}
   shadow: {fileID: 0}
   artFacesLeft: 1
@@ -472,6 +475,9 @@ MonoBehaviour:
   minRange: 0
   maxRange: 3
   needsLineOfSight: 1
+  windupClip: {fileID: 7400000, guid: 764e1d8ffa7c3ce4493cd5e709d04bad, type: 2}
+  launchClip: {fileID: 7400000, guid: f2e4eb031e8f828429761ca21827db11, type: 2}
+  fitWindupToTiming: 1
   swipes: 2
   reach: 2.3
   arc: 110
@@ -533,6 +539,9 @@ MonoBehaviour:
   minRange: 0
   maxRange: 7
   needsLineOfSight: 1
+  windupClip: {fileID: 7400000, guid: 83c3884361477af40a891429ac703128, type: 2}
+  launchClip: {fileID: 7400000, guid: 6100fceb416ae7b468bcc6bf0cfd9289, type: 2}
+  fitWindupToTiming: 1
   length: 3.2
   width: 0.6
   damage: 5
@@ -573,6 +582,28 @@ MonoBehaviour:
         Data3: 0
         Data4: 0
       Path: 
+--- !u!95 &5315011716338947137
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3876905382218478030}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: d7051bbe8eeccbb4099ea5a9a1bce11f, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &5141860948889148682
 GameObject:
   m_ObjectHideFlags: 0
@@ -743,13 +774,13 @@ PolygonCollider2D:
   m_AutoTiling: 0
   m_Points:
     m_Paths:
-    - - {x: 2.8730116, y: -0.5932932}
-      - {x: 2.3880785, y: -0.5723789}
+    - - {x: 3.1856008, y: -0.4789312}
+      - {x: 2.3804545, y: -0.008193016}
       - {x: 2.573375, y: -1.4107392}
-      - {x: 2.5755792, y: -2.0872734}
-      - {x: 3.9777694, y: -2.165011}
+      - {x: 2.8271756, y: -1.5840809}
+      - {x: 4.4123454, y: -1.5017118}
       - {x: 3.9225926, y: -1.1325597}
-      - {x: 3.7093184, y: -0.6098109}
+      - {x: 3.8846734, y: -0.5030729}
   m_UseDelaunayMesh: 1
 --- !u!1 &6962050916214634294
 GameObject:

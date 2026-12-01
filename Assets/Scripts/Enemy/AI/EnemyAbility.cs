@@ -78,11 +78,11 @@ public abstract class EnemyAbility : MonoBehaviour
     {
     }
 
-    // Consolidated the animation playing logic
-    protected void PlayWindup(float duration = 0f) =>
-        PlayClip(windupClip, fitWindupToTiming ? duration : 0f);
+    // Consolidated the animation playing logic. 
+    protected void PlayWindup(float duration = 0f, AnimationClip clip = null) =>
+        PlayClip(clip != null ? clip : windupClip, fitWindupToTiming ? duration : 0f);
 
-    protected void PlayLaunch() => PlayClip(launchClip);
+    protected void PlayLaunch(AnimationClip clip = null) => PlayClip(clip != null ? clip : launchClip);
 
     protected void PlayClip(AnimationClip clip, float fitDuration = 0f)
     {

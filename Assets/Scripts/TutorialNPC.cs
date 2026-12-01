@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.SceneManagement;
 
 [Serializable]
 public class DialogueStop
@@ -44,11 +45,32 @@ public class TutorialNPC : MonoBehaviour
     private readonly List<Animator> _pausedAnimators = new();
     private readonly List<float> _animatorSpeeds = new();
 
+    private const string DeathSceneName = "Loser";
+    private const string MenuSceneName = "Menu";
+
+    public static bool SkipTutorial { get; set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void InitSession()
+    {
+        SkipTutorial = false;
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.name == DeathSceneName)
+            SkipTutorial = true;
+        else if (scene.name == MenuSceneName)
+            SkipTutorial = false;
+    }
+
     private void Awake() => EnsureTrigger();
 
     private void Start()
     {
-        if (stops.Count == 0) {
+        if (SkipTutorial || stops.Count == 0) {
             Finish();
             return;
         }

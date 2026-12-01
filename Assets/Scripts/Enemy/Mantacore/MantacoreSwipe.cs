@@ -99,6 +99,7 @@ public class MantacoreSwipe : EnemyAbility
             var step = PlanStep(ai, direction);
 
             sounds.PlayWindup(ai.Position);
+            PlayWindup(duration);
 
             for (var elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime) {
                 if (elapsed < duration * trackFraction) {
@@ -142,6 +143,7 @@ public class MantacoreSwipe : EnemyAbility
         fan.SetVisible(false);
 
         sounds.PlaySwing(origin);
+        PlayLaunch();
 
         if (step > 0f) {
             var end = origin + Isometric.ToScreen(direction * step, ai.YScale);

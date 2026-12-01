@@ -1111,6 +1111,18 @@ PrefabInstance:
       propertyPath: m_Name
       value: Hydra (1)
       objectReference: {fileID: 0}
+    - target: {fileID: 4516260258099715100, guid: 783f019c66a058f4390dab7d47de27f8, type: 3}
+      propertyPath: m_Size.x
+      value: 2.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 4516260258099715100, guid: 783f019c66a058f4390dab7d47de27f8, type: 3}
+      propertyPath: m_Size.y
+      value: 2.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 5226397094930558880, guid: 783f019c66a058f4390dab7d47de27f8, type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: 537886042cd7d234d8cbbfe6b71315d4, type: 2}
     - target: {fileID: 7365541708743826542, guid: 783f019c66a058f4390dab7d47de27f8, type: 3}
       propertyPath: m_LocalPosition.x
       value: -15.154931

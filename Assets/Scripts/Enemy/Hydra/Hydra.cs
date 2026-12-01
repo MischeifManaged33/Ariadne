@@ -10,6 +10,10 @@ public class Hydra : Enemy
     public class Stage
     {
         public Sprite sprite;
+        // Left empty, the stage keeps whatever the previous stage used
+        public RuntimeAnimatorController controller;
+        public AnimationClip windupClip;
+        public AnimationClip lungeClip;
         [Min(1)]
         public int lunges = 1;
         [Range(0f, 1f)]
@@ -43,11 +47,16 @@ public class Hydra : Enemy
     public int StageIndex { get; private set; }
     public int Lunges => CurrentStage != null ? Mathf.Max(1, CurrentStage.lunges) : 1;
     public bool IsRegrowing { get; private set; }
+    public AnimationClip WindupClip => ClipFromStage(stage => stage.windupClip);
+    public AnimationClip LungeClip => ClipFromStage(stage => stage.lungeClip);
 
     private Stage CurrentStage => stages != null && stages.Length > 0 ? stages[StageIndex] : null;
 
+    private static readonly int SpeedHash = Animator.StringToHash("Speed");
+
     private EnemyAI _ai;
     private EnemyMover _mover;
+    private Animator _animator;
     private bool _artFlipped;
     private Vector3 _visualScale = Vector3.one;
 
@@ -57,6 +66,7 @@ public class Hydra : Enemy
 
         _ai = GetComponent<EnemyAI>();
         _mover = GetComponent<EnemyMover>();
+        _animator = GetComponentInChildren<Animator>();
 
         if (visual == null)
             visual = GetComponentInChildren<SpriteRenderer>();
@@ -70,6 +80,11 @@ public class Hydra : Enemy
 
     private void Update()
     {
+        if (_animator != null && _animator.runtimeAnimatorController != null) {
+            var walking = _mover != null && _mover.IsMoving && !IsRegrowing && IsAlive;
+            _animator.SetFloat(SpeedHash, walking ? 1f : 0f);
+        }
+
         if (visual == null || _ai == null || Mathf.Abs(_ai.Facing.x) < 0.1f)
             return;
 
@@ -144,6 +159,24 @@ public class Hydra : Enemy
 
         if (stage != null && stage.sprite != null && visual != null)
             visual.sprite = stage.sprite;
+
+        if (stage != null && stage.controller != null && _animator != null)
+            _animator.runtimeAnimatorController = stage.controller;
+    }
+
+
+    private AnimationClip ClipFromStage(Func<Stage, AnimationClip> pick)
+    {
+        if (stages == null)
+            return null;
+
+        for (var i = Mathf.Min(StageIndex, stages.Length - 1); i >= 0; i--) {
+            var clip = stages[i] != null ? pick(stages[i]) : null;
+            if (clip != null)
+                return clip;
+        }
+
+        return null;
     }
 
     protected override void OnValidate()
