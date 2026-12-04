@@ -814,10 +814,16 @@ MonoBehaviour:
   threadLength: 40
   pointSpacing: 0.12
   windingSpeed: 8
+  slackLength: 2.5
+  turnSmoothing: 0.6
+  curveBlockingLayers:
+    serializedVersion: 2
+    m_Bits: 0
   healthPerUnitRecovered: 0.5
   listenForE: 1
   rewindHoldThreshold: 0.5
   teleportBreakDistance: 5
+  pickupRadius: 0.8
   tidyThreadVisuals: 1
   threadMaterial: {fileID: 2100000, guid: ade03373ff7698c419344b8b21dde3ea, type: 2}
   threadColor: {r: 1, g: 0, b: 0.97837186, a: 1}
@@ -830,6 +836,8 @@ MonoBehaviour:
   flutterAmount: 0.27
   settlingTime: 0.47
   flutterSpeed: 8
+  slackSag: 0.5
+  slackSamples: 8
 --- !u!114 &1494036083608487961
 MonoBehaviour:
   m_ObjectHideFlags: 0
