@@ -404,6 +404,7 @@ public partial class DesignedDungeonGenerator : MonoBehaviour
                     "The previous dungeon was kept.",
                     this
                 );
+                PopulateRetainedMaze(random);
                 return;
             }
 
@@ -420,6 +421,9 @@ public partial class DesignedDungeonGenerator : MonoBehaviour
                     "Minotaur room is farthest.",
                     this
                 );
+            }else
+            {
+                PopulateRetainedMaze(random);
             }
         }
         catch (Exception exception)
@@ -1088,12 +1092,23 @@ public partial class DesignedDungeonGenerator : MonoBehaviour
 
         if (corridorDecorations != null)
         {
-            corridorDecorations.Spawn(
-                corridors,
-                dungeonFloor,
-                instances,
-                random
-            );
+            try
+            {
+                corridorDecorations.Spawn(
+                    corridors,
+                    dungeonFloor,
+                    instances,
+                    random
+                );
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError(
+                    "Initial dungeon generation failed to set up corridor decorations.",
+                    corridorDecorations
+                );
+                Debug.LogException(exception, corridorDecorations);
+            }
         }
 
         generatedRoomRoot.SetActive(true);
@@ -1110,6 +1125,7 @@ public partial class DesignedDungeonGenerator : MonoBehaviour
                 player,
                 random
             );
+            corridorPopulationInitialized = true;
         }
 
         List<string> report = new List<string>();
@@ -1139,6 +1155,53 @@ public partial class DesignedDungeonGenerator : MonoBehaviour
         generatedMusic.Configure(player, instances[bossIndex]);
 
         return true;
+    }
+
+    private bool corridorPopulationInitialized;
+
+    private void PopulateRetainedMaze(System.Random random)
+    {
+        if (!Application.isPlaying || corridorPopulationInitialized)
+            return;
+
+        var corridors = new HashSet<Vector2Int>();
+
+        foreach (Vector3Int cell in dungeonFloor.cellBounds.allPositionsWithin)
+        {
+            if (cell.z == 0 && dungeonFloor.HasTile(cell))
+                corridors.Add(new Vector2Int(cell.x, cell.y));
+        }
+
+        if (corridors.Count == 0)
+            return;
+
+        var rooms = new List<RoomDefinition>();
+        if (generatedRoomRoot != null)
+            rooms.AddRange(generatedRoomRoot.GetComponentsInChildren<RoomDefinition>());
+
+        // Only populate the retained maze once. A failed debug-menu reroll
+        // should preserve enemies the player has already killed.
+        corridorPopulationInitialized = true;
+
+        try
+        {
+            if (corridorDecorations != null)
+                corridorDecorations.Spawn(corridors, dungeonFloor, rooms, random);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception, corridorDecorations);
+        }
+
+        try
+        {
+            if (corridorEnemySpawner != null)
+                corridorEnemySpawner.Spawn(corridors, dungeonFloor, rooms, player, random);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception, corridorEnemySpawner);
+        }
     }
 
     private void RegisterRoomWalls(RoomDefinition room)
