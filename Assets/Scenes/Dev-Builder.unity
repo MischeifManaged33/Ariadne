@@ -112962,7 +112962,7 @@ MonoBehaviour:
   outOfRangeWeight: 0
   minRange: 0
   maxRange: 100
-  attackId: 0
+  attackId: 5
   rockFall: {fileID: 716488580}
   nearWeight: 1
   farWeight: 3
@@ -113186,6 +113186,8 @@ MonoBehaviour:
   attacks:
   - id: 1
     clipWindup: 0.8
+  - id: 5
+    clipWindup: 0.4166667
 --- !u!95 &716488583
 Animator:
   serializedVersion: 7

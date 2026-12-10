@@ -487,8 +487,10 @@ public class Minotaur : MonoBehaviour, IDamagable
             _moveRoutine = null;
         }
 
-        if (Animation != null)
+        if (Animation != null) {
             Animation.EndAttack();
+            Animation.SetDazed(false);
+        }
 
         if (Mover != null)
             Mover.Stop();

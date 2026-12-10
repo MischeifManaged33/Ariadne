@@ -18,6 +18,7 @@ public class EnemyMover : MonoBehaviour
     private bool usePathfinding = true;
     [SerializeField]
     private LayerMask wallLayers;
+    [Tooltip("Only used when this object has no solid collider to sweep against walls.")]
     [SerializeField, Min(0.05f)]
     private float bodyRadius = 0.3f;
     [SerializeField, Min(0.05f)]
@@ -27,9 +28,19 @@ public class EnemyMover : MonoBehaviour
     [SerializeField, Min(0.1f)]
     private float repathDistance = 1.5f;
 
+    [Header("Wall Collision")]
+    [SerializeField]
+    private Collider2D wallCollider;
+    [SerializeField, Min(0f)]
+    private float wallSkin = 0.02f;
+    [SerializeField, Min(0f)]
+    private float blockedGrace = 0.2f;
+
     public event Action<Vector2> FacingChanged;
 
     public bool IsMoving { get; private set; }
+    // True once a move has made almost no progress against a wall for blockedGrace seconds
+    public bool IsBlocked => _hasDestination && _blockedTime >= blockedGrace;
     public Vector2 Facing { get; private set; } = Vector2.down;
     public float Speed => speed;
     public float YScale => isometricYScale;
@@ -43,6 +54,11 @@ public class EnemyMover : MonoBehaviour
     private float _speedMultiplier = 1f;
     private float _nextRepathTime;
     private bool _hasDestination;
+    private float _blockedTime;
+
+    private ContactFilter2D _wallFilter;
+    private readonly RaycastHit2D[] _castHits = new RaycastHit2D[8];
+    private readonly Collider2D[] _overlapHits = new Collider2D[8];
 
     private void Reset()
     {
@@ -55,6 +71,25 @@ public class EnemyMover : MonoBehaviour
 
         if (wallLayers.value == 0)
             wallLayers = LayerMask.GetMask("Walls");
+
+        if (wallCollider == null)
+            wallCollider = FindSolidCollider();
+
+        _wallFilter = new ContactFilter2D {
+            useLayerMask = true,
+            layerMask = wallLayers,
+            useTriggers = false
+        };
+    }
+
+    private Collider2D FindSolidCollider()
+    {
+        foreach (var candidate in GetComponents<Collider2D>()) {
+            if (!candidate.isTrigger)
+                return candidate;
+        }
+
+        return null;
     }
 
     public float GroundDistanceTo(Vector2 point) => Isometric.GroundDistance(Position, point, isometricYScale);
@@ -73,6 +108,7 @@ public class EnemyMover : MonoBehaviour
     {
         _hasDestination = false;
         IsMoving = false;
+        _blockedTime = 0f;
         _path.Clear();
     }
 
@@ -98,12 +134,12 @@ public class EnemyMover : MonoBehaviour
         if (!_hasDestination)
             return;
 
-        var position = Position;
         var step = speed * _speedMultiplier * Time.fixedDeltaTime;
 
         if (step <= 0f)
             return;
 
+        var position = ResolveWallOverlap(Position);
         var waypoint = NextWaypoint(position, _destination);
         var delta = waypoint - position;
 
@@ -111,9 +147,129 @@ public class EnemyMover : MonoBehaviour
             return;
 
         var direction = delta.normalized;
-        MoveTo(position + direction * Mathf.Min(step, delta.magnitude));
+        var move = direction * Mathf.Min(step, delta.magnitude);
+        var moved = Slide(position, move);
 
-        SetFacing(Isometric.ToGround(direction, isometricYScale).normalized);
+        if (moved.sqrMagnitude < move.sqrMagnitude * 0.01f)
+            _blockedTime += Time.fixedDeltaTime;
+        else
+            _blockedTime = 0f;
+
+        var facing = moved.sqrMagnitude > move.sqrMagnitude * 0.25f ? moved.normalized : direction;
+        SetFacing(Isometric.ToGround(facing, isometricYScale).normalized);
+    }
+
+    private Vector2 Slide(Vector2 from, Vector2 move)
+    {
+        var position = from;
+
+        for (var pass = 0; pass < 3 && move.sqrMagnitude > 0.00000001f; pass++) {
+            var distance = move.magnitude;
+            var direction = move / distance;
+
+            if (!CastBody(position, direction, distance + wallSkin, out var hit)) {
+                position += move;
+                break;
+            }
+
+            var travel = Mathf.Clamp(hit.distance - wallSkin, 0f, distance);
+            position += direction * travel;
+
+            var remaining = direction * (distance - travel);
+            move = remaining - Vector2.Dot(remaining, hit.normal) * hit.normal;
+        }
+
+        if ((position - from).sqrMagnitude > 0.0000000001f)
+            MoveTo(position);
+
+        return position - from;
+    }
+
+    private Vector2 ResolveWallOverlap(Vector2 position)
+    {
+        if (wallCollider == null || !wallCollider.enabled || wallLayers.value == 0)
+            return position;
+
+        var count = wallCollider.Overlap(_wallFilter, _overlapHits);
+        var push = Vector2.zero;
+
+        for (var i = 0; i < count; i++) {
+            var wall = _overlapHits[i];
+            if (wall == null || wall.transform.IsChildOf(transform))
+                continue;
+
+            var gap = wallCollider.Distance(wall);
+            if (gap.isValid && gap.isOverlapped)
+                push += gap.normal * (gap.distance - wallSkin);
+        }
+
+        if (push.sqrMagnitude <= 0.000001f)
+            return position;
+
+        position += push;
+        MoveTo(position);
+        return position;
+    }
+
+    private bool CastBody(Vector2 origin, Vector2 direction, float distance, out RaycastHit2D nearest)
+    {
+        nearest = default;
+
+        if (wallLayers.value == 0)
+            return false;
+
+        var count = CastShape(origin, direction, distance);
+        var found = false;
+
+        for (var i = 0; i < count; i++) {
+            var hit = _castHits[i];
+            if (hit.collider == null || hit.collider.transform.IsChildOf(transform))
+                continue;
+
+            if (hit.distance <= 0.0001f && Vector2.Dot(hit.normal, direction) >= 0f)
+                continue;
+
+            if (found && hit.distance >= nearest.distance)
+                continue;
+
+            nearest = hit;
+            found = true;
+        }
+
+        return found;
+    }
+
+    private int CastShape(Vector2 origin, Vector2 direction, float distance)
+    {
+        if (wallCollider == null || !wallCollider.enabled)
+            return Physics2D.CircleCast(origin, bodyRadius, direction, _wallFilter, _castHits, distance);
+
+        var shape = wallCollider.transform;
+        var scale = shape.lossyScale;
+        var absScale = new Vector2(Mathf.Abs(scale.x), Mathf.Abs(scale.y));
+        var angle = shape.eulerAngles.z;
+
+        var centre = origin + ((Vector2)shape.TransformPoint(wallCollider.offset) - (Vector2)transform.position);
+
+        switch (wallCollider) {
+            case BoxCollider2D box: {
+                var size = Vector2.Scale(box.size, absScale)
+                           + Vector2.one * (box.edgeRadius * 2f * Mathf.Max(absScale.x, absScale.y));
+                return Physics2D.BoxCast(centre, size, angle, direction, _wallFilter, _castHits, distance);
+            }
+            case CircleCollider2D circle:
+                return Physics2D.CircleCast(centre, circle.radius * Mathf.Max(absScale.x, absScale.y), direction,
+                    _wallFilter, _castHits, distance);
+            case CapsuleCollider2D capsule:
+                return Physics2D.CapsuleCast(centre, Vector2.Scale(capsule.size, absScale), capsule.direction, angle,
+                    direction, _wallFilter, _castHits, distance);
+            default: {
+                // Polygon, composite etc.: sweep the bounding box
+                var bounds = wallCollider.bounds;
+                var boundsCentre = origin + ((Vector2)bounds.center - (Vector2)transform.position);
+                return Physics2D.BoxCast(boundsCentre, bounds.size, 0f, direction, _wallFilter, _castHits, distance);
+            }
+        }
     }
 
     private Vector2 NextWaypoint(Vector2 position, Vector2 destination)
@@ -159,16 +315,14 @@ public class EnemyMover : MonoBehaviour
 
     private bool HasLineOfSight(Vector2 from, Vector2 to)
     {
-        if (wallLayers.value == 0)
-            return true;
-
         var delta = to - from;
         var distance = delta.magnitude;
 
         if (distance <= 0.0001f)
             return true;
 
-        return !Physics2D.CircleCast(from, bodyRadius, delta / distance, distance, wallLayers);
+        // Same shape the body moves with, so "clear" means it actually fits
+        return !CastBody(from, delta / distance, distance, out _);
     }
 
     private void SetFacing(Vector2 groundDirection)

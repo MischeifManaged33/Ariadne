@@ -30,6 +30,8 @@ public class AriadneThread : MonoBehaviour
     private float turnSmoothing = 0.6f;
 
     [SerializeField] private LayerMask curveBlockingLayers;
+    [SerializeField, Range(0f, 1f)]
+    private float rewindRefund = 0.5f;
 
     [SerializeField, Min(0f)]
     private float healthPerUnitRecovered = 0.5f;
@@ -91,9 +93,10 @@ public class AriadneThread : MonoBehaviour
     private int slackSamples = 8;
 
     public float UsedThread => usedThread;
+    private float Capacity => Mathf.Max(0f, threadLength - lostThread);
 
     public float RemainingThread =>
-        Mathf.Max(0f, threadLength - usedThread);
+        Mathf.Max(0f, Capacity - usedThread);
 
     public float RemainingFraction =>
         threadLength > 0f
@@ -136,6 +139,7 @@ public class AriadneThread : MonoBehaviour
     private LineRenderer line;
 
     private float usedThread;
+    private float lostThread;
     private bool rewindPending;
     private bool externalPressed;
     private bool externalHeld;
@@ -380,7 +384,7 @@ public class AriadneThread : MonoBehaviour
         float laid = LayAlongTurn(last, position, distance, length);
 
         usedThread = Mathf.Min(
-            threadLength,
+            Capacity,
             usedThread + laid
         );
 
@@ -560,7 +564,7 @@ public class AriadneThread : MonoBehaviour
             pointTimes.Add(Time.time);
 
             usedThread = Mathf.Min(
-                threadLength,
+                Capacity,
                 usedThread + length
             );
         }
@@ -695,6 +699,8 @@ public class AriadneThread : MonoBehaviour
 
         recovered = Mathf.Min(recovered, usedThread);
         usedThread = Mathf.Max(0f, usedThread - recovered);
+
+        lostThread += recovered * (1f - rewindRefund);
 
         ReleaseRewoundConnections(recovered, removedVertices);
 

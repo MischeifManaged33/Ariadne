@@ -341,7 +341,7 @@ public class EnemyAI : MonoBehaviour
         if (_hasWanderPoint) {
             var arrived = Mover.GroundDistanceTo(_wanderPoint) <= wanderArriveDistance;
 
-            if (arrived || Time.time >= _wanderLegDeadline) {
+            if (arrived || Mover.IsBlocked || Time.time >= _wanderLegDeadline) {
                 _hasWanderPoint = false;
                 Mover.Stop();
                 _wanderPauseUntil = Time.time + UnityEngine.Random.Range(wanderPauseMin, wanderPauseMax);
