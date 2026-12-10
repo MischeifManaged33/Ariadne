@@ -90,6 +90,7 @@ public class MantacoreSting : EnemyAbility
         var reach = ClearLength(ai.Position, direction, ai.YScale);
 
         sounds.PlayWindup(ai.Position);
+        PlayWindup(windup);
 
         for (var elapsed = 0f; elapsed < windup; elapsed += Time.deltaTime) {
             if (elapsed < windup * trackFraction) {
@@ -113,6 +114,7 @@ public class MantacoreSting : EnemyAbility
         rect.SetVisible(false);
 
         sounds.PlaySwing(origin);
+        PlayLaunch();
 
         Strike(ai, origin, direction, reach);
 

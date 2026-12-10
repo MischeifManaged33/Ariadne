@@ -23,6 +23,15 @@ public class AriadneThread : MonoBehaviour
 
     [SerializeField, Min(0.01f)]
     private float windingSpeed = 8f;
+    [SerializeField, Min(0f)]
+    private float slackLength = 0.75f;
+
+    [SerializeField, Range(0f, 1f)]
+    private float turnSmoothing = 0.6f;
+
+    [SerializeField] private LayerMask curveBlockingLayers;
+    [SerializeField, Range(0f, 1f)]
+    private float rewindRefund = 0.5f;
 
     [SerializeField, Min(0f)]
     private float healthPerUnitRecovered = 0.5f;
@@ -33,8 +42,14 @@ public class AriadneThread : MonoBehaviour
     )]
     [SerializeField] private bool listenForE = true;
 
+    [SerializeField, Min(0f)]
+    private float rewindHoldThreshold = 0.5f;
+
     [SerializeField, Min(0.1f)]
     private float teleportBreakDistance = 5f;
+
+    [SerializeField, Min(0.01f)]
+    private float pickupRadius = 0.6f;
 
     [Header("Trail Cleanup")]
     [Tooltip("Merge overlapping passes in the display without changing spool length or tied paths.")]
@@ -71,10 +86,17 @@ public class AriadneThread : MonoBehaviour
     [SerializeField, Min(0f)]
     private float flutterSpeed = 8f;
 
+    [SerializeField, Min(0f)]
+    private float slackSag = 0.5f;
+
+    [SerializeField, Range(2, 16)]
+    private int slackSamples = 8;
+
     public float UsedThread => usedThread;
+    private float Capacity => Mathf.Max(0f, threadLength - lostThread);
 
     public float RemainingThread =>
-        Mathf.Max(0f, threadLength - usedThread);
+        Mathf.Max(0f, Capacity - usedThread);
 
     public float RemainingFraction =>
         threadLength > 0f
@@ -117,6 +139,12 @@ public class AriadneThread : MonoBehaviour
     private LineRenderer line;
 
     private float usedThread;
+    private float lostThread;
+    private bool rewindPending;
+    private bool externalPressed;
+    private bool externalHeld;
+    private bool externalReleased;
+    private float rewindPressTime;
     private bool detached;
     private bool resumeAfterEmpty;
     // A start index marks a gap before this point, not a length of thread.
@@ -138,6 +166,9 @@ public class AriadneThread : MonoBehaviour
         if (trailCleanup == null) trailCleanup = gameObject.AddComponent<ThreadTrailCleanup>();
 
         line.positionCount = 0;
+
+        if (curveBlockingLayers.value == 0)
+            curveBlockingLayers = LayerMask.GetMask("Walls");
     }
 
     private void ResolveHealth()
@@ -226,22 +257,7 @@ public class AriadneThread : MonoBehaviour
         lastFollowPosition = position;
         hasLastFollowPosition = true;
 
-        if (listenForE)
-        {
-            var keyboard = Keyboard.current;
-
-            if (keyboard != null &&
-                keyboard.eKey.wasPressedThisFrame)
-            {
-                Interact();
-            }
-
-            // Stop immediately when E is no longer held.
-            if (keyboard == null || !keyboard.eKey.isPressed)
-            {
-                StopWinding();
-            }
-        }
+        UpdateInteractInput();
 
         if (Time.deltaTime > 0f)
         {
@@ -249,38 +265,78 @@ public class AriadneThread : MonoBehaviour
             {
                 WindThread(windingSpeed * Time.deltaTime);
             }
-            else if (!detached && !IsOutOfThread)
+            else
             {
-                LayThread(position);
+                TryPickUpCutThread(position);
+
+                if (!detached && !IsOutOfThread)
+                    LayThread(position);
             }
         }
 
         RenderThread();
     }
+    private void UpdateInteractInput()
+    {
+        var keyboard = listenForE ? Keyboard.current : null;
+
+        bool pressed = externalPressed ||
+            (keyboard != null && keyboard.eKey.wasPressedThisFrame);
+        bool held = externalHeld ||
+            (keyboard != null && keyboard.eKey.isPressed);
+        bool released = externalReleased;
+
+        externalPressed = false;
+        externalReleased = false;
+
+        if (pressed)
+        {
+            rewindPending = !TryTieNearest();
+            rewindPressTime = Time.time;
+        }
+
+        if (held && rewindPending &&
+            Time.time - rewindPressTime >= rewindHoldThreshold)
+        {
+            rewindPending = false;
+            TryStartWinding();
+        }
+
+        if (!held && (listenForE || released))
+        {
+            rewindPending = false;
+            StopWinding();
+        }
+    }
+
+    public void PressInteract()
+    {
+        externalPressed = true;
+        externalHeld = true;
+    }
+
+    public void ReleaseInteract()
+    {
+        if (!externalHeld)
+            return;
+
+        externalHeld = false;
+        externalReleased = true;
+    }
 
     public void StopWinding()
     {
         IsWinding = false;
-        ResumeRecoveredThread();
     }
 
-    private void ResumeRecoveredThread()
+    private void TryPickUpCutThread(Vector3 position)
     {
-        if (!detached || !resumeAfterEmpty || IsOutOfThread || followPoint == null) return;
-        Vector3 position = FollowPosition();
-        if (points.Count > 0)
-        {
-            Vector3 last = points[points.Count - 1];
-            position.z = last.z;
-            if (Vector2.Distance(last, position) > pointSpacing)
-            {
-                // The player may have walked away while the spool was empty.
-                // Start here without spending thread on an invisible bridge.
-                trailBreaks.Add(points.Count);
-                points.Add(position);
-                pointTimes.Add(Time.time);
-            }
-        }
+        if (!detached || !resumeAfterEmpty || IsOutOfThread) return;
+
+        if (points.Count > 0 &&
+            Vector2.Distance(points[points.Count - 1], position) > pickupRadius)
+            return;
+
         detached = false;
         resumeAfterEmpty = false;
     }
@@ -312,28 +368,24 @@ public class AriadneThread : MonoBehaviour
 
         float distance = Vector2.Distance(last, position);
 
-        if (distance < pointSpacing)
+        float pull = distance - slackLength;
+
+        if (pull < pointSpacing)
             return;
 
         float length = Mathf.Min(
-            distance,
+            pull,
             RemainingThread
         );
 
         if (length <= Epsilon)
             return;
 
-        points.Add(Vector3.Lerp(
-            last,
-            position,
-            length / distance
-        ));
-
-        pointTimes.Add(Time.time);
+        float laid = LayAlongTurn(last, position, distance, length);
 
         usedThread = Mathf.Min(
-            threadLength,
-            usedThread + length
+            Capacity,
+            usedThread + laid
         );
 
         if (IsOutOfThread)
@@ -345,24 +397,117 @@ public class AriadneThread : MonoBehaviour
         NotifyAmountChanged();
     }
 
+    private const int TurnCurveSteps = 24;
+    private readonly Vector3[] turnCurve = new Vector3[TurnCurveSteps + 1];
+
+    private bool TryGetTrailHeading(out Vector2 heading)
+    {
+        heading = Vector2.zero;
+        int lastIndex = points.Count - 1;
+        if (lastIndex < 1 || IsKnotVertex(lastIndex) || IsTrailBreak(lastIndex))
+            return false;
+
+        Vector3 end = points[lastIndex];
+        for (int i = lastIndex - 1; i >= 0; i--)
+        {
+            Vector2 offset = end - points[i];
+            if (offset.sqrMagnitude >= pointSpacing * pointSpacing || i == 0)
+            {
+                if (offset.sqrMagnitude <= Epsilon) return false;
+                heading = offset.normalized;
+                return true;
+            }
+            if (IsTrailBreak(i) || IsKnotVertex(i)) return false;
+        }
+        return false;
+    }
+
+    private float LayAlongTurn(Vector3 last, Vector3 target, float distance, float length)
+    {
+        Vector3 control = last;
+        Vector2 heading = Vector2.zero;
+        bool curved = turnSmoothing > 0f && TryGetTrailHeading(out heading);
+        if (curved)
+            control = last + (Vector3)(heading * distance * turnSmoothing * 0.5f);
+
+        for (int i = 0; i <= TurnCurveSteps; i++)
+        {
+            float t = (float)i / TurnCurveSteps;
+            turnCurve[i] = curved
+                ? (1f - t) * (1f - t) * last + 2f * (1f - t) * t * control + t * t * target
+                : Vector3.Lerp(last, target, t);
+            turnCurve[i].z = last.z;
+        }
+
+        if (curved && curveBlockingLayers.value != 0)
+        {
+            for (int i = 1; i <= TurnCurveSteps; i++)
+            {
+                if (Physics2D.Linecast(turnCurve[i - 1], turnCurve[i], curveBlockingLayers).collider != null)
+                {
+                    for (int j = 0; j <= TurnCurveSteps; j++)
+                        turnCurve[j] = Vector3.Lerp(last, target, (float)j / TurnCurveSteps);
+                    break;
+                }
+            }
+        }
+
+        // Walk the curve, adding a point every pointSpacing of arc length.
+        float laid = 0f;
+        float sinceLastPoint = 0f;
+        for (int i = 1; i <= TurnCurveSteps && laid < length - Epsilon; i++)
+        {
+            Vector3 a = turnCurve[i - 1];
+            Vector3 b = turnCurve[i];
+            float segment = Vector2.Distance(a, b);
+            if (segment <= Epsilon) continue;
+
+            float take = Mathf.Min(segment, length - laid);
+            float used = 0f;
+            while (sinceLastPoint + (take - used) >= pointSpacing)
+            {
+                used += pointSpacing - sinceLastPoint;
+                points.Add(Vector3.Lerp(a, b, used / segment));
+                pointTimes.Add(Time.time);
+                sinceLastPoint = 0f;
+            }
+            sinceLastPoint += take - used;
+            laid += take;
+
+            if (laid >= length - Epsilon && sinceLastPoint > Epsilon)
+            {
+                points.Add(Vector3.Lerp(a, b, take / segment));
+                pointTimes.Add(Time.time);
+            }
+        }
+
+        return laid;
+    }
+
     // Call this from your existing interaction manager if needed.
     public void Interact()
     {
-        if (IsWinding)
+        if (IsWinding || TryTieNearest())
             return;
+
+        TryStartWinding();
+    }
+
+    private bool TryTieNearest()
+    {
+        if (IsWinding)
+            return false;
 
         ThreadConnectionPoint point =
             ThreadConnectionPoint.FindNearestAvailable(
                 FollowPosition()
             );
 
-        if (point != null)
-        {
-            TryTieAt(point);
-            return;
-        }
+        if (point == null)
+            return false;
 
-        TryStartWinding();
+        TryTieAt(point);
+        return true;
     }
 
     public bool TryTieAt(ThreadConnectionPoint connection)
@@ -419,7 +564,7 @@ public class AriadneThread : MonoBehaviour
             pointTimes.Add(Time.time);
 
             usedThread = Mathf.Min(
-                threadLength,
+                Capacity,
                 usedThread + length
             );
         }
@@ -555,6 +700,8 @@ public class AriadneThread : MonoBehaviour
         recovered = Mathf.Min(recovered, usedThread);
         usedThread = Mathf.Max(0f, usedThread - recovered);
 
+        lostThread += recovered * (1f - rewindRefund);
+
         ReleaseRewoundConnections(recovered, removedVertices);
 
         if (recovered > 0f)
@@ -649,7 +796,8 @@ public class AriadneThread : MonoBehaviour
         // simplification is switched off. The helper owns that renderer pool.
         bool renderSeparateRuns = trailBreaks.Count > 0 && trailCleanup != null;
         bool useHelper = tidy || renderSeparateRuns;
-        if (points.Count < 2)
+        bool drawSlack = HasSlackTail();
+        if (points.Count == 0 || (points.Count < 2 && !drawSlack))
         {
             line.positionCount = 0;
             if (trailCleanup != null) trailCleanup.Clear();
@@ -701,6 +849,9 @@ public class AriadneThread : MonoBehaviour
 
             relaxedPoints.Add(point);
         }
+
+        if (drawSlack)
+            AppendSlackTail(relaxedPoints);
 
         if (useHelper)
         {
@@ -783,6 +934,44 @@ public class AriadneThread : MonoBehaviour
         line.SetPositions(renderBuffer);
     }
 
+    private bool HasSlackTail() =>
+        points.Count > 0 && !detached && !IsWinding && !IsOutOfThread && followPoint != null;
+
+    private void AppendSlackTail(List<Vector3> destination)
+    {
+        Vector3 start = destination[destination.Count - 1];
+        Vector3 end = FollowPosition();
+        end.z = start.z;
+
+        float distance = Vector2.Distance(start, end);
+        if (distance <= Epsilon && slackLength <= Epsilon)
+            return;
+
+        float looseness = Mathf.Max(0f, slackLength * slackLength - distance * distance);
+        float sag = Mathf.Sqrt(looseness) * 0.5f * slackSag;
+
+        Vector3 lead = Vector3.zero;
+        if (turnSmoothing > 0f && TryGetTrailHeading(out Vector2 heading))
+            lead = (Vector3)(heading * distance * turnSmoothing * 0.5f);
+
+        Vector3 droop = Vector3.down * (sag * 4f / 3f);
+        Vector3 c1 = start + lead + droop;
+        Vector3 c2 = Vector3.Lerp(end, start, 1f / 3f) + droop;
+
+        int samples = Mathf.Max(2, slackSamples);
+        for (int i = 1; i <= samples; i++)
+        {
+            float t = (float)i / samples;
+            float u = 1f - t;
+            destination.Add(
+                u * u * u * start +
+                3f * u * u * t * c1 +
+                3f * u * t * t * c2 +
+                t * t * t * end
+            );
+        }
+    }
+
     // Legacy flat export kept for existing callers. New shifting code uses
     // CopyProtectedPath, because a single polyline cannot describe real gaps.
     public void CopyTiedPath(List<Vector3> destination)
@@ -823,9 +1012,6 @@ public class AriadneThread : MonoBehaviour
 
         threadLength += amount;
 
-        if (!IsWinding)
-            ResumeRecoveredThread();
-
         NotifyAmountChanged();
     }
 
@@ -833,6 +1019,7 @@ public class AriadneThread : MonoBehaviour
     {
         threadLength = Mathf.Max(0.1f, threadLength);
         pointSpacing = Mathf.Max(0.01f, pointSpacing);
+        pickupRadius = Mathf.Max(0.01f, pickupRadius);
         windingSpeed = Mathf.Max(0.01f, windingSpeed);
 
         healthPerUnitRecovered =

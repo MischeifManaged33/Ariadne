@@ -1,8 +1,7 @@
 using System.Collections;
 using UnityEngine;
 
-// Telegraphs a rectangle towards the player, then charges down it and stays at the far end.
-// Later stages chain several lunges per attack, each re-aimed with only a short windup
+// Telegraphs a rectangle towards the player
 public class HydraLunge : EnemyAbility
 {
     [Header("Lunge")]
@@ -20,7 +19,6 @@ public class HydraLunge : EnemyAbility
     [Header("Windup")]
     [SerializeField, Min(0.05f)]
     private float windup = 0.8f;
-    // Chained lunges after the first, kept short so they follow almost straight on
     [SerializeField, Min(0.05f)]
     private float followupWindup = 0.3f;
     [SerializeField, Range(0f, 1f)]
@@ -95,6 +93,7 @@ public class HydraLunge : EnemyAbility
             var length = ClearLength(ai.Position, direction, ai.YScale);
 
             sounds.PlayWindup(ai.Position);
+            PlayWindup(duration, _hydra != null ? _hydra.WindupClip : null);
 
             for (var elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime) {
                 if (elapsed < duration * trackFraction) {
@@ -140,13 +139,13 @@ public class HydraLunge : EnemyAbility
         rect.SetVisible(false);
 
         sounds.PlaySwing(start);
+        PlayLaunch(_hydra != null ? _hydra.LungeClip : null);
 
         for (var elapsed = 0f; elapsed < dashDuration; elapsed += Time.deltaTime) {
             var t = Mathf.Clamp01(elapsed / dashDuration);
 
             MoveTo(ai, Vector2.Lerp(start, end, t));
 
-            // Swept: anything the body passed over this lunge gets hit, once
             if (!hit)
                 hit = Strike(ai, start, direction, length * t);
 
@@ -170,7 +169,6 @@ public class HydraLunge : EnemyAbility
             if (health == null)
                 continue;
 
-            // Measured on the ground, against the part of the rectangle the body has covered so far
             var contact = candidate.ClosestPoint(middle);
             var relative = Isometric.ToGround(contact - start, ai.YScale);
 
@@ -195,7 +193,7 @@ public class HydraLunge : EnemyAbility
         return direction != Vector2.zero ? direction : ai.Facing;
     }
 
-    // Shortens the lunge so the charge stops at a wall instead of ending inside it
+    // Shortens the lunge
     private float ClearLength(Vector2 origin, Vector2 groundDirection, float yScale)
     {
         if (wallLayers.value == 0)

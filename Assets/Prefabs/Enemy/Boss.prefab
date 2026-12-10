@@ -296,7 +296,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 632217233
-  m_SortingLayer: 7
+  m_SortingLayer: 14
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 30f618c3720afd24dbf09d0e50131b7c, type: 3}
@@ -680,6 +680,8 @@ MonoBehaviour:
   attacks:
   - id: 1
     clipWindup: 0.8
+  - id: 5
+    clipWindup: 0.4166667
 --- !u!114 &2660575557615155100
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -711,7 +713,7 @@ MonoBehaviour:
   minSpacing: 1.4
   maxGrounded: 6
   rock:
-    sprite: {fileID: -28289722412485493, guid: a2ab2ea6c73c47c429e4f876ab92685b, type: 3}
+    sprite: {fileID: -147200386278233484, guid: 04d30f69df51e954da9b1e389f7174f7, type: 3}
     sortingLayer: Enemy
     size: 0.8
     radius: 2
@@ -858,7 +860,7 @@ MonoBehaviour:
   outOfRangeWeight: 0
   minRange: 0
   maxRange: 100
-  attackId: 0
+  attackId: 5
   rockFall: {fileID: 2653484272300950206}
   nearWeight: 1
   farWeight: 3

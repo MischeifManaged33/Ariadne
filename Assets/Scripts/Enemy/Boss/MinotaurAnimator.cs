@@ -51,6 +51,7 @@ public class MinotaurAnimator : MonoBehaviour
     private static readonly int HurtHash = Animator.StringToHash("Hurt");
     private static readonly int PhaseHash = Animator.StringToHash("Phase");
     private static readonly int DieHash = Animator.StringToHash("Die");
+    private static readonly int DazedHash = Animator.StringToHash("Dazed");
 
     private Minotaur _boss;
     private Vector2 _lastPosition;
@@ -182,6 +183,12 @@ public class MinotaurAnimator : MonoBehaviour
         animator.SetFloat(AttackSpeedHash, 1f);
     }
 
+    public void SetDazed(bool dazed)
+    {
+        if (animator != null)
+            animator.SetBool(DazedHash, dazed);
+    }
+
     private float ResolveAttackSpeed(int attackId, float windup)
     {
         if (windup <= 0f || attacks == null)
@@ -210,6 +217,7 @@ public class MinotaurAnimator : MonoBehaviour
     private void OnDied()
     {
         EndAttack();
+        SetDazed(false);
 
         if (animator != null)
             animator.SetTrigger(DieHash);

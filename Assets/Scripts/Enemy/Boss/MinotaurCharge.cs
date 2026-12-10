@@ -155,7 +155,13 @@ public class MinotaurCharge : BossMove
                     rockFall.Drop(boss.TargetPosition, boss.YScale);
 
                 // Open to punishment until it shakes it off
+                if (boss.Animation != null)
+                    boss.Animation.SetDazed(true);
+
                 yield return new WaitForSeconds(stunDuration);
+
+                if (boss.Animation != null)
+                    boss.Animation.SetDazed(false);
                 break;
             case Outcome.Wall:
                 crashSounds.PlayImpact(boss.Position);
